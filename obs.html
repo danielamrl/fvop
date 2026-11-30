@@ -40,7 +40,7 @@
       // Versão das imagens de status. Ao TROCAR uma imagem mantendo o mesmo nome,
       // aumente este número (1 -> 2 -> 3...). Isso força o OBS (que tem cache próprio)
       // a baixar a imagem nova em vez de usar a antiga guardada.
-      versaoImagens: 2,
+      versaoImagens: 3,
       // Os ícones ficam numa "caixa de status" de tamanho fixo (ver --largura-status e
       // --altura-status no CSS), sempre um por vez, ocupando a caixa toda.
       // Com 2 ou mais status ativos, eles se alternam com uma transição de fade.
@@ -221,10 +221,55 @@
     const pararPlayers = new Map();    // uid -> listener do player
     const dadosPlayers = new Map();    // uid -> dados do player
     let ordemPlayers = [];             // ordem definida em usersUidList
+    const cards = new Map();           // uid -> elementos já criados na tela
+    const avisos = new Map();          // origem do aviso -> texto
+    const ESPERA_RECONEXAO = 30000;    // ms até tentar de novo quando a leitura falha
 
     function mostrarMensagem(texto) {
       mensagem.textContent = texto;
       mensagem.style.display = texto ? "block" : "none";
+    }
+
+    function definirAviso(origem, texto) {
+      if (texto) avisos.set(origem, texto);
+      else avisos.delete(origem);
+      mostrarMensagem([...new Set(avisos.values())].join(" | "));
+    }
+
+    function textoDoErro(err) {
+      if (err.code === "resource-exhausted") {
+        return "Limite de uso (cota) do Firebase atingido. A tela volta a atualizar quando a cota for liberada.";
+      }
+      return "Erro ao ler os dados: " + err.message;
+    }
+
+    // Quando um listener do Firestore dá erro, ele é encerrado e NÃO volta sozinho (a tela
+    // ficava congelada). Aqui ele é recriado após uma espera. Retorna a função que cancela tudo.
+    function escutarComReconexao(ref, origem, aoReceber) {
+      let cancelado = false;
+      let espera = null;
+      let parar = null;
+      function conectar() {
+        parar = ref.onSnapshot(
+          (doc) => {
+            definirAviso(origem, "");
+            aoReceber(doc);
+          },
+          (err) => {
+            if (cancelado) return;
+            console.error("Erro ao ler", origem, err);
+            definirAviso(origem, textoDoErro(err));
+            espera = setTimeout(conectar, ESPERA_RECONEXAO);
+          }
+        );
+      }
+      conectar();
+      return () => {
+        cancelado = true;
+        clearTimeout(espera);
+        parar();
+        definirAviso(origem, "");
+      };
     }
 
     // ---------- Login ----------
@@ -264,23 +309,25 @@
       pararPlayers.clear();
       dadosPlayers.clear();
       ordemPlayers = [];
+      cards.clear();
       grade.innerHTML = "";
+      avisos.clear();
       mostrarMensagem("");
     }
 
     function escutarMestre(uidMestre) {
-      pararMestre = db.collection("masterSheet").doc(uidMestre).onSnapshot(
+      pararMestre = escutarComReconexao(
+        db.collection("masterSheet").doc(uidMestre),
+        "mestre",
         (doc) => {
           const dados = doc.data() || {};
-          if (!dados.isMaster) {
-            mostrarMensagem("Esta conta não é de mestre. Abra obs.html?sair para trocar de conta.");
-          } else {
-            mostrarMensagem("");
-          }
-          ordemPlayers = Array.isArray(dados.usersUidList) ? dados.usersUidList : [];
+          definirAviso("conta", dados.isMaster
+            ? ""
+            : "Esta conta não é de mestre. Abra obs.html?sair para trocar de conta.");
+          // Set: ignora players repetidos na lista
+          ordemPlayers = Array.isArray(dados.usersUidList) ? [...new Set(dados.usersUidList)] : [];
           sincronizarPlayers();
-        },
-        (err) => mostrarMensagem("Erro ao ler dados do mestre: " + err.message)
+        }
       );
     }
 
@@ -296,13 +343,14 @@
       // Começa a escutar players novos
       for (const uid of ordemPlayers) {
         if (pararPlayers.has(uid)) continue;
-        const parar = db.collection("userSheet").doc(uid).onSnapshot(
+        const parar = escutarComReconexao(
+          db.collection("userSheet").doc(uid),
+          "player " + uid,
           (doc) => {
             if (doc.exists) dadosPlayers.set(uid, doc.data());
             else dadosPlayers.delete(uid);
             desenhar();
-          },
-          (err) => console.error("Erro ao ler player", uid, err)
+          }
         );
         pararPlayers.set(uid, parar);
       }
@@ -312,13 +360,12 @@
     // ---------- Carrossel dos status ----------
     // Um único relógio para todos os players: a cada intervalo, cada caixa de status
     // com 2 ou mais ícones passa para o próximo (com fade via CSS).
-    let passoCarrossel = 0;
     setInterval(() => {
-      passoCarrossel++;
       document.querySelectorAll(".status").forEach((caixa) => {
-        const imgs = caixa.querySelectorAll("img");
+        const imgs = [...caixa.children];
         if (imgs.length < 2) return;
-        const atual = passoCarrossel % imgs.length;
+        const anterior = imgs.findIndex((img) => img.classList.contains("ativa"));
+        const atual = (anterior + 1) % imgs.length;
         imgs.forEach((img, i) => img.classList.toggle("ativa", i === atual));
       });
     }, CONFIG.intervaloStatus);
@@ -338,60 +385,108 @@
         .map(([, url]) => url + (url.includes("?") ? "&" : "?") + "v=" + CONFIG.versaoImagens);
     }
 
-    function criarImg(src, classe, tamanho) {
+    function criarImg(src) {
       const img = document.createElement("img");
       img.src = src;
       img.alt = "";
-      if (classe) img.className = classe;
-      if (tamanho) { img.width = tamanho; img.height = tamanho; }
       return img;
     }
 
-    function desenhar() {
-      grade.innerHTML = "";
-      for (const uid of ordemPlayers) {
-        const p = dadosPlayers.get(uid);
-        if (!p) continue;
+    // Os elementos de cada player são criados UMA vez e depois só atualizados.
+    // Recriar as imagens a cada mudança fazia a tela piscar.
+    function criarCard() {
+      const card = document.createElement("div");
+      card.className = "card";
 
-        const card = document.createElement("div");
-        card.className = "card";
+      const portrait = criarImg("");
+      portrait.className = "portrait";
+      portrait.hidden = true;
+      card.appendChild(portrait);
 
-        const portrait = escolherPortrait(p);
-        if (portrait) card.appendChild(criarImg(portrait, "portrait"));
+      const valores = document.createElement("div");
+      valores.className = "valores";
+      const vida = document.createElement("div");
+      vida.className = "valor vida";
+      if (CONFIG.mostrarVida) valores.appendChild(vida);
+      const pe = document.createElement("div");
+      pe.className = "valor pe";
+      if (CONFIG.mostrarEsforco) valores.appendChild(pe);
+      card.appendChild(valores);
 
-        const valores = document.createElement("div");
-        valores.className = "valores";
-        if (CONFIG.mostrarVida) {
-          const vida = document.createElement("div");
-          vida.className = "valor vida";
-          vida.textContent = (p.minLife ?? 0) + "/" + (p.maxLife ?? 0);
-          valores.appendChild(vida);
-        }
-        if (CONFIG.mostrarEsforco) {
-          const pe = document.createElement("div");
-          pe.className = "valor pe";
-          pe.textContent = CONFIG.mostrarMaximoEsforco
-            ? (p.minPe ?? 0) + "/" + (p.maxPe ?? 0)
-            : String(p.minPe ?? 0);
-          valores.appendChild(pe);
-        }
-        card.appendChild(valores);
+      // Imagem(ns) de status, DEPOIS dos números (não empurram vida/PE)
+      // A caixa existe sempre (mesmo vazia), para o layout nunca mudar de tamanho.
+      const status = document.createElement("div");
+      status.className = "status";
+      card.appendChild(status);
 
-        // Imagem(ns) de status, DEPOIS dos números (não empurram vida/PE)
-        // A caixa existe sempre (mesmo vazia), para o layout nunca mudar de tamanho.
-        const status = document.createElement("div");
-        status.className = "status";
-        const ativas = imagensDeStatusAtivas(p);
-        ativas.forEach((url, i) => {
-          const img = criarImg(url, "");
-          // Continua do ponto atual do carrossel (não reinicia quando os dados atualizam)
-          if (i === passoCarrossel % ativas.length) img.classList.add("ativa");
-          status.appendChild(img);
-        });
-        card.appendChild(status);
+      return { card, portrait, vida, pe, status, urlPortrait: "", imgsStatus: new Map() };
+    }
 
-        grade.appendChild(card);
+    function atualizarTexto(elemento, texto) {
+      if (elemento.textContent !== texto) elemento.textContent = texto;
+    }
+
+    // Coloca o elemento na posição desejada, sem mexer nele se já estiver lá
+    function posicionar(pai, elemento, indice) {
+      if (pai.children[indice] !== elemento) {
+        pai.insertBefore(elemento, pai.children[indice] || null);
       }
+    }
+
+    function atualizarStatus(c, urls) {
+      // Remove só os status desmarcados
+      for (const [url, img] of c.imgsStatus) {
+        if (!urls.includes(url)) {
+          img.remove();
+          c.imgsStatus.delete(url);
+        }
+      }
+      // Adiciona só os status novos
+      urls.forEach((url, i) => {
+        let img = c.imgsStatus.get(url);
+        if (!img) {
+          img = criarImg(url);
+          c.imgsStatus.set(url, img);
+        }
+        posicionar(c.status, img, i);
+      });
+      // Mantém o ícone que já estava visível; se ele saiu, mostra o primeiro
+      if (c.status.children.length && !c.status.querySelector(".ativa")) {
+        c.status.children[0].classList.add("ativa");
+      }
+    }
+
+    function atualizarCard(c, p) {
+      const url = escolherPortrait(p);
+      if (url !== c.urlPortrait) {
+        c.urlPortrait = url;
+        c.portrait.src = url;
+        c.portrait.hidden = !url;
+      }
+      atualizarTexto(c.vida, (p.minLife ?? 0) + "/" + (p.maxLife ?? 0));
+      atualizarTexto(c.pe, CONFIG.mostrarMaximoEsforco
+        ? (p.minPe ?? 0) + "/" + (p.maxPe ?? 0)
+        : String(p.minPe ?? 0));
+      atualizarStatus(c, imagensDeStatusAtivas(p));
+    }
+
+    function desenhar() {
+      const visiveis = ordemPlayers.filter((uid) => dadosPlayers.has(uid));
+      for (const [uid, c] of cards) {
+        if (!visiveis.includes(uid)) {
+          c.card.remove();
+          cards.delete(uid);
+        }
+      }
+      visiveis.forEach((uid, i) => {
+        let c = cards.get(uid);
+        if (!c) {
+          c = criarCard();
+          cards.set(uid, c);
+        }
+        atualizarCard(c, dadosPlayers.get(uid));
+        posicionar(grade, c.card, i);
+      });
     }
   </script>
 </body>

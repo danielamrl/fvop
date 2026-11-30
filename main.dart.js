@@ -20428,6 +20428,7 @@ _.d=a
 _.f=!0
 _.z=_.y=_.x=_.w=_.r=!1
 _.fvApavorado=!1
+_.fvLista=_.fvUid=null
 _.a=null
 _.b=b
 _.c=null},
@@ -69458,6 +69459,18 @@ a8(){var s=$.ad,r=(s==null?$.ad=$.be():s).bh(0,"[DEFAULT]")
 A.aQ(r,$.bg())
 return new A.NY(new A.jY(A.wL(new A.aY(r))),B.o)}}
 A.NY.prototype={
+/* Salva SOMENTE as condicoes (merge), sem regravar vida/PE/etc. Chamado no clique das checkboxes. */
+fvSalvarCondicoes(){var s,r,q,p=this,o=p.fvLista,n=p.fvUid
+if(o==null||n==null)return
+o[0]=new A.ii(p.r,p.x,p.w,p.y,p.z,p.fvApavorado)
+s=$.ad
+r=(s==null?$.ad=$.be():s).bh(0,"[DEFAULT]")
+A.aQ(r,$.bg())
+s=A.ca(new A.aY(r))
+s=A.ce(s,s.gbz().bJ(0,"userSheet")).ed(0,n)
+q=A.Bp(A.ao(["portraitInteractions",new A.an(o,new A.VI(),A.ai(o).j("an<1,al<m*,G*>*>"))],t.bD,t._))
+q.toString
+s.a.fI(0,q,A.a5A(!0))},
 G(a,b){var s,r,q,p,o,n,m,l=null,k={}
 k.a=k.b=k.c=k.d=k.e=k.f=k.r=k.w=k.x=k.y=k.z=k.Q=k.as=k.at=k.ax=k.ay=k.ch=null
 s=A.U(255,242,255,0)
@@ -69514,11 +69527,17 @@ else if(k.y||j)s.a=3}else if(k.r)s.a=1
 else s.a=0}else s.a=0
 */
 s.a=0
-j=k.z
-i=k.y
-h=k.w
-g=k.x
-l[0]=new A.ii(k.r,g,h,i,j,k.fvApavorado)
+/* CONDICOES: as checkboxes sempre refletem o que esta salvo no banco.
+   Antes, o estado local (que comecava desmarcado) sobrescrevia o banco a cada build. */
+k.fvLista=l
+k.fvUid=c4.c.a
+j=l[0]
+if(j!=null){k.r=j.a===!0
+k.x=j.b===!0
+k.w=j.c===!0
+k.y=j.d===!0
+k.z=j.e===!0
+k.fvApavorado=j.f===!0}
 j=c4.c
 i=j.a
 h=$.ad
@@ -69531,7 +69550,9 @@ e=s.d
 d=s.b
 c=s.a
 b=s.at
-new A.cX(i,h).df(e,c,d,q,s.as,o,r,b,p,g,s.c,i)
+/* GRAVACAO NO BUILD REMOVIDA: com duas fichas abertas gerava um ciclo infinito de gravacoes.
+   As condicoes agora sao salvas so no clique (NY.fvSalvarCondicoes).
+   original: new A.cX(i,h).df(e,c,d,q,s.as,o,r,b,p,g,s.c,i) */
 i=A.U(255,0,0,0)
 g=A.U(8,0,0,0).a
 g=A.h0(new A.vX(A.U(5,g>>>16&255,g>>>8&255,g&255),B.wB),c5,new A.dO("https://cdn.discordapp.com/attachments/928243178669240330/992860036751708200/unknown.png",1,c5),B.nc,1)
@@ -69858,11 +69879,13 @@ s.Y(new A.fvB(s))},
 $S:34}
 A.fvB.prototype={
 $0(){var s=this.a
-s.fvApavorado=!s.fvApavorado},
+s.fvApavorado=!s.fvApavorado
+s.fvSalvarCondicoes()},
 $S:2}
 A.acZ.prototype={
 $0(){var s=this.a
-s.r=!s.r},
+s.r=!s.r
+s.fvSalvarCondicoes()},
 $S:2}
 A.ad6.prototype={
 $1(a){return new A.a3(A.U(255,255,255,255),2,B.m)},
@@ -69873,7 +69896,8 @@ s.Y(new A.acY(s))},
 $S:34}
 A.acY.prototype={
 $0(){var s=this.a
-s.x=!s.x},
+s.x=!s.x
+s.fvSalvarCondicoes()},
 $S:2}
 A.ad8.prototype={
 $1(a){return new A.a3(A.U(255,255,255,255),2,B.m)},
@@ -69884,7 +69908,8 @@ s.Y(new A.acX(s))},
 $S:34}
 A.acX.prototype={
 $0(){var s=this.a
-s.w=!s.w},
+s.w=!s.w
+s.fvSalvarCondicoes()},
 $S:2}
 A.ad9.prototype={
 $0(){var s=0,r=A.T(t.P),q=this,p,o,n,m,l,k,j,i,h,g,f
@@ -70035,7 +70060,8 @@ s.Y(new A.acV(s))},
 $S:34}
 A.acV.prototype={
 $0(){var s=this.a
-s.y=!s.y},
+s.y=!s.y
+s.fvSalvarCondicoes()},
 $S:2}
 A.adg.prototype={
 $1(a){return new A.a3(A.U(255,255,255,255),2,B.m)},
@@ -70046,7 +70072,8 @@ s.Y(new A.acU(s))},
 $S:34}
 A.acU.prototype={
 $0(){var s=this.a
-s.z=!s.z},
+s.z=!s.z
+s.fvSalvarCondicoes()},
 $S:2}
 A.adh.prototype={
 $0(){var s=0,r=A.T(t.P),q=this,p,o,n,m,l,k,j,i,h,g,f
