@@ -15,9 +15,9 @@ const RESOURCES = {
 "favicon.png": "5dcef449791fa27946b3d35ad8803796",
 "icons/Icon-192.png": "ac9a721a12bbc803b44f645561ecb1e1",
 "icons/Icon-512.png": "96e752610906ba2a93c65f8abe1645f1",
-"index.html": "d645e4ed599ec72e1c50ce2058150224",
-"/": "d645e4ed599ec72e1c50ce2058150224",
-"main.dart.js": "68d5ee91f40e89f07e5ecd83b414f29e",
+"index.html": "f612811da089473c57d521a249ec3afe",
+"/": "f612811da089473c57d521a249ec3afe",
+"main.dart.js": "fea3692ceb94fec7b2302aad51092450",
 "manifest.json": "e35ccb9235249a550e6617e44bc22e8a",
 "version.json": "554b82fd9383d1333affa4a447c17645"
 };
